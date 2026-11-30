@@ -184,7 +184,8 @@ class LLMAdapter:
             try:
                 endpoint = target_base_url.rstrip("/") + "/chat/completions"
                 headers = {
-                    "Content-Type": "application/json"
+                    "Content-Type": "application/json",
+                    "User-Agent": "BIST-AlgoTrade/1.0"
                 }
                 if self.api_key:
                     headers["Authorization"] = f"Bearer {self.api_key}"
@@ -205,6 +206,8 @@ class LLMAdapter:
                     choices = data.get("choices", [])
                     if choices:
                         return choices[0].get("message", {}).get("content", "")
+                else:
+                    print(f"[LLMAdapter] OpenAI-Compatible HTTP {res.status_code}: {res.text[:300]}")
             except Exception as ope:
                 print(f"[LLMAdapter] OpenAI-Compatible çağrı hatası: {ope}")
 
