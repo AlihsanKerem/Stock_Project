@@ -205,6 +205,14 @@ class LLMAdapter:
                     payload["tool_choice"] = "auto"
 
                 res = requests.post(endpoint, headers=headers, json=payload, timeout=60)
+                if res.status_code == 429:
+                    wait_sec = 22.0
+                    m = re.search(r"try again in\s+([\d.]+)s", res.text, re.IGNORECASE)
+                    if m:
+                        wait_sec = min(float(m.group(1)) + 1.5, 35.0)
+                    print(f"⏳ [LLMAdapter] OpenAI-Compatible hız sınırı (429), {wait_sec:.1f}s beklenip tekrar deneniyor...")
+                    time.sleep(wait_sec)
+                    res = requests.post(endpoint, headers=headers, json=payload, timeout=60)
                 if res.status_code == 200:
                     data = res.json()
                     choices = data.get("choices", [])

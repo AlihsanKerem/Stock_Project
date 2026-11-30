@@ -132,5 +132,29 @@ class TestLLMAdapter(unittest.TestCase):
             self.assertIn("tool_analyze_stock", res)
             self.assertIn("SOKM", res)
 
+    @patch("agent_engine.time.sleep")
+    @patch("requests.post")
+    def test_openai_compatible_429_retries_after_parsed_delay(self, mock_post, mock_sleep):
+        resp_429 = MagicMock()
+        resp_429.status_code = 429
+        resp_429.text = '{"error":{"message":"Rate limit reached... Please try again in 12.5s."}}'
+
+        resp_200 = MagicMock()
+        resp_200.status_code = 200
+        resp_200.json.return_value = {
+            "choices": [{"message": {"role": "assistant", "content": "Bekledikten sonra başarılı yanıt."}}]
+        }
+        mock_post.side_effect = [resp_429, resp_200]
+
+        with patch.dict(os.environ, {
+            "LLM_PROVIDER": "groq",
+            "LLM_API_KEY": "gsk_test",
+            "LLM_MODEL": "openai/gpt-oss-120b"
+        }, clear=True):
+            adapter = LLMAdapter()
+            res = adapter.call_llm([{"role": "user", "content": "test"}])
+            self.assertEqual(res, "Bekledikten sonra başarılı yanıt.")
+            mock_sleep.assert_called_once_with(14.0)
+
 if __name__ == "__main__":
     unittest.main()
