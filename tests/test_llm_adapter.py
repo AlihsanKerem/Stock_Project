@@ -100,5 +100,37 @@ class TestLLMAdapter(unittest.TestCase):
             self.assertEqual(res, "İkinci denemede başarılı!")
             mock_sleep.assert_called_once_with(16)
 
+    @patch("requests.post")
+    def test_openai_compatible_native_tool_call(self, mock_post):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "choices": [{
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [{
+                        "id": "call_123",
+                        "type": "function",
+                        "function": {
+                            "name": "tool_analyze_stock",
+                            "arguments": '{"symbol": "SOKM"}'
+                        }
+                    }]
+                }
+            }]
+        }
+        mock_post.return_value = mock_resp
+
+        with patch.dict(os.environ, {
+            "LLM_PROVIDER": "groq",
+            "LLM_API_KEY": "gsk_test",
+            "LLM_MODEL": "openai/gpt-oss-120b"
+        }, clear=True):
+            adapter = LLMAdapter()
+            res = adapter.call_llm([{"role": "user", "content": "SOKM nasıl?"}], tools_schema=[{"type": "function"}])
+            self.assertIn("tool_analyze_stock", res)
+            self.assertIn("SOKM", res)
+
 if __name__ == "__main__":
     unittest.main()

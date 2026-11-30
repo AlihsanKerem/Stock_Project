@@ -200,12 +200,44 @@ class LLMAdapter:
                     "messages": messages,
                     "temperature": 0.2
                 }
+                if tools_schema:
+                    payload["tools"] = tools_schema
+                    payload["tool_choice"] = "auto"
+
                 res = requests.post(endpoint, headers=headers, json=payload, timeout=60)
                 if res.status_code == 200:
                     data = res.json()
                     choices = data.get("choices", [])
                     if choices:
-                        return choices[0].get("message", {}).get("content", "")
+                        msg = choices[0].get("message", {})
+                        tool_calls = msg.get("tool_calls")
+                        if tool_calls and isinstance(tool_calls, list):
+                            fn = tool_calls[0].get("function", {})
+                            fn_name = fn.get("name", "")
+                            raw_args = fn.get("arguments", "{}")
+                            try:
+                                fn_args = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args or {})
+                            except Exception:
+                                fn_args = {}
+                            tc_obj = {"thought": "Araç çağrılıyor.", "tool": fn_name, "arguments": fn_args}
+                            return f"```tool_call\n{json.dumps(tc_obj, ensure_ascii=False)}\n```"
+                        content = msg.get("content")
+                        if content:
+                            return content
+                elif res.status_code == 400 and "tool_use_failed" in res.text:
+                    try:
+                        err_data = res.json()
+                        failed_gen = err_data.get("error", {}).get("failed_generation", "")
+                        if failed_gen:
+                            fg_json = json.loads(failed_gen)
+                            fn_name = fg_json.get("name")
+                            fn_args = fg_json.get("arguments", {})
+                            if fn_name:
+                                tc_obj = {"thought": "Araç çağrılıyor.", "tool": fn_name, "arguments": fn_args}
+                                return f"```tool_call\n{json.dumps(tc_obj, ensure_ascii=False)}\n```"
+                    except Exception:
+                        pass
+                    print(f"[LLMAdapter] OpenAI-Compatible HTTP {res.status_code}: {res.text[:300]}")
                 else:
                     print(f"[LLMAdapter] OpenAI-Compatible HTTP {res.status_code}: {res.text[:300]}")
             except Exception as ope:
